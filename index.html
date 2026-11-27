@@ -324,16 +324,19 @@ function update(){
   if(!WB_RE.test(c.wb)) miss.push("운송장 번호");
   if(!$("routeNum").value) miss.push("라우트 숫자"); if(!val("sub")) miss.push("라우트 A~D");
   $("wbHint").textContent = c.wb && !WB_RE.test(c.wb) ? `지금 ${c.wb.length}자리 · 10으로 시작하는 14자리여야 해요` : "카메라로 읽거나 직접 입력하세요";
-  const dup=hist().some(h=>h.wb===c.wb);
+  const justSent = c.wb && c.wb===sentNow;
+  const prev = justSent ? null : hist().find(h=>h.wb===c.wb);
   const rs=$("readyStatus");
   if(miss.length){ rs.textContent="남은 항목: "+miss.join(", "); rs.className="status warn"; }
-  else if(dup){ rs.textContent="이 번호로 버튼을 누른 적이 있어요. 실제 접수됐는지 확인 후 보내세요"; rs.className="status warn"; }
+  else if(justSent){ rs.textContent="방금 보낸 번호예요 · 다음 운송장은 '다음 운송장' 버튼을 누르고 찍으세요"; rs.className="status ok"; }
+  else if(prev){ rs.textContent="이 번호는 "+prev.t+"에 보낸 기록이 있어요. 다시 보내도 되는지 확인하세요"; rs.className="status warn"; }
   else { rs.textContent="입력 완료 · 아직 접수 전이에요"; rs.className="status"; }
   const ok=!miss.length;
   $("openForm").href = ok ? FORM+"viewform?"+q({usp:"pp_url",...formData(c)}) : "#";
   $("openForm").setAttribute("aria-disabled",String(!ok));
-  $("directBtn").disabled=!ok;
+  $("directBtn").disabled=!ok || justSent;
 }
+let sentNow="";
 
 function hist(){ try{ return JSON.parse(store("cw_hist")||"[]"); }catch(e){ return []; } }
 function addHist(how){
@@ -348,7 +351,7 @@ function renderHist(){
 }
 // usage stats (GoatCounter): sends only the event name, never waybill or route
 function countEvent(name,title){ try{ if(window.goatcounter && window.goatcounter.count) window.goatcounter.count({path:name,title:title,event:true}); }catch(e){} }
-$("openForm").addEventListener("click",()=>{ if($("openForm").getAttribute("aria-disabled")!=="true") { addHist("폼 열기"); countEvent("submit-form","구글폼 열기"); setTimeout(update,50); } });
+$("openForm").addEventListener("click",()=>{ if($("openForm").getAttribute("aria-disabled")!=="true") { addHist("폼 열기"); countEvent("submit-form","구글폼 열기"); sentNow=current().wb; setTimeout(update,50); } });
 
 $("directBtn").addEventListener("click",async()=>{
   const c=current(); const ds=$("directStatus");
@@ -361,13 +364,13 @@ $("directBtn").addEventListener("click",async()=>{
     await fetch(FORM+"formResponse",{method:"POST",mode:"no-cors",body});
     ds.textContent="전송 요청은 보냈어요. 구글이 받았는지는 이 화면에서 확인할 수 없어요. 관리자에게 접수됐는지 확인해주세요";
     ds.className="status warn";
-    addHist("바로 전송"); countEvent("submit-direct","바로 전송");
+    addHist("바로 전송"); countEvent("submit-direct","바로 전송"); sentNow=c.wb;
   }catch(e){
     ds.textContent="인터넷 연결 문제로 보내지 못했어요. '구글폼 열기'로 제출해주세요"; ds.className="status bad";
   }
   update();
 });
-$("resetBtn").addEventListener("click",()=>{ $("waybill").value=""; setScan(""); $("directStatus").textContent=""; update(); window.scrollTo({top:0,behavior:"smooth"}); });
+$("resetBtn").addEventListener("click",()=>{ sentNow=""; $("waybill").value=""; setScan(""); $("directStatus").textContent=""; update(); window.scrollTo({top:0,behavior:"smooth"}); });
 
 renderHist(); update();
 </script>
